@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kitten weight tracker</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Source+Sans+3:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="page">
+      <header class="header">
+        <h1>Kitten weight tracker</h1>
+        <p class="lede">
+          Add kittens and log weights. Changes from the last weigh-in appear next
+          to each entry. Data stays in this browser only.
+        </p>
+      </header>
+
+      <section class="panel add-kitten">
+        <h2>Add a kitten</h2>
+        <form id="add-kitten-form" class="row">
+          <input
+            type="text"
+            id="kitten-name"
+            name="name"
+            placeholder="Name"
+            required
+            autocomplete="off"
+          />
+          <button type="submit">Add kitten</button>
+        </form>
+      </section>
+
+      <main id="kitten-list" class="kitten-list" aria-live="polite"></main>
+
+      <template id="kitten-card-template">
+        <article class="kitten-card" data-kitten-id="">
+          <header class="kitten-card__head">
+            <h2 class="kitten-card__title"></h2>
+            <button type="button" class="btn danger btn-remove-kitten" title="Remove kitten">
+              Remove kitten
+            </button>
+          </header>
+
+          <form class="add-weight-form row" data-kitten-id="">
+            <label class="field">
+              <span class="field__label">Date</span>
+              <input type="date" class="weight-date" required />
+            </label>
+            <label class="field grow">
+              <span class="field__label">Weight (g)</span>
+              <input
+                type="number"
+                class="weight-value"
+                min="0"
+                step="1"
+                placeholder="e.g. 450"
+                required
+              />
+            </label>
+            <button type="submit">Add weight</button>
+          </form>
+
+          <div class="weights-wrap">
+            <h3 class="weights-heading">Weigh-ins</h3>
+            <ul class="weights"></ul>
+            <p class="weights-empty muted">No weights yet. Add the first one above.</p>
+          </div>
+        </article>
+      </template>
+
+      <template id="weight-row-template">
+        <li class="weight-row">
+          <span class="weight-row__date"></span>
+          <span class="weight-row__value"></span>
+          <span class="weight-row__delta" aria-label="Change from previous"></span>
+          <button type="button" class="btn icon btn-remove-weight" title="Remove this weigh-in">
+            ×
+          </button>
+        </li>
+      </template>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
