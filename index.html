@@ -17,8 +17,9 @@
       <header class="header">
         <h1>Kitten weight tracker</h1>
         <p class="lede">
-          Add kittens and log weights. Changes from the last weigh-in appear next
-          to each entry. Data stays in this browser only.
+          Add kittens and log weights. Each entry stores the time automatically.
+          “Δ last” is the change from the previous entry; “Δ day” compares to the
+          latest weigh-in on the prior calendar day. Data stays in this browser only.
         </p>
       </header>
 
@@ -71,10 +72,6 @@
           </div>
 
           <form class="add-weight-form row" data-kitten-id="">
-            <label class="field">
-              <span class="field__label">Date</span>
-              <input type="date" class="weight-date" required />
-            </label>
             <label class="field grow">
               <span class="field__label">Weight (g)</span>
               <input
@@ -91,6 +88,13 @@
 
           <div class="weights-wrap">
             <h3 class="weights-heading">Weigh-ins</h3>
+            <div class="weight-row weight-row--head" aria-hidden="true">
+              <span>Recorded</span>
+              <span>Weight</span>
+              <span>Δ last</span>
+              <span>Δ day</span>
+              <span class="weight-row__head-slot"></span>
+            </div>
             <ul class="weights"></ul>
             <p class="weights-empty muted">No weights yet. Add the first one above.</p>
           </div>
@@ -99,9 +103,10 @@
 
       <template id="weight-row-template">
         <li class="weight-row">
-          <span class="weight-row__date"></span>
+          <span class="weight-row__when"></span>
           <span class="weight-row__value"></span>
-          <span class="weight-row__delta" aria-label="Change from previous"></span>
+          <span class="weight-row__delta" aria-label="Change from previous entry"></span>
+          <span class="weight-row__delta-day" aria-label="Change vs prior calendar day"></span>
           <button type="button" class="btn icon btn-remove-weight" title="Remove this weigh-in">
             ×
           </button>

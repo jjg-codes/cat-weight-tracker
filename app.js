@@ -2,7 +2,7 @@ const STORAGE_KEY = "kittenWeightTracker:v1";
 const MAX_PHOTO_FILE_BYTES = 12 * 1024 * 1024;
 const MAX_PHOTO_EDGE_PX = 640;
 
-/** @typedef {{ id: string, date: string, grams: number }} WeightEntry */
+/** @typedef {{ id: string, date: string, grams: number, recordedAt: string }} WeightEntry */
 /** @typedef {{ id: string, name: string, weights: WeightEntry[], photo: string | null }} Kitten */
 /** @typedef {{ kittens: Kitten[] }} Store */
 
@@ -67,6 +67,85 @@ function fileToStoredPhoto(file) {
   });
 }
 
+/** @param {string} iso */
+function localDateKeyFromIso(iso) {
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** @param {string} yyyyMmDd */
+function previousCalendarDayKey(yyyyMmDd) {
+  const [y, m, d] = yyyyMmDd.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() - 1);
+  const y2 = dt.getFullYear();
+  const m2 = String(dt.getMonth() + 1).padStart(2, "0");
+  const d2 = String(dt.getDate()).padStart(2, "0");
+  return `${y2}-${m2}-${d2}`;
+}
+
+/** @param {WeightEntry[]} weights @param {string} calendarKey */
+function lastGramsOnCalendarDay(weights, calendarKey) {
+  const onDay = weights.filter((x) => x.date === calendarKey);
+  if (onDay.length === 0) return null;
+  return onDay.reduce((best, x) =>
+    new Date(x.recordedAt).getTime() > new Date(best.recordedAt).getTime() ? x : best
+  ).grams;
+}
+
+/** @param {string} iso */
+function formatRecorded(iso) {
+  return new Date(iso).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * @param {HTMLElement} el
+ * @param {number | null} delta
+ */
+function applyDeltaStyle(el, delta) {
+  el.textContent = formatDelta(delta);
+  el.classList.remove("weight-row__delta--up", "weight-row__delta--down", "weight-row__delta--none");
+  if (delta === null) {
+    el.classList.add("weight-row__delta--none");
+  } else if (delta > 0) {
+    el.classList.add("weight-row__delta--up");
+  } else if (delta < 0) {
+    el.classList.add("weight-row__delta--down");
+  } else {
+    el.classList.add("weight-row__delta--none");
+  }
+}
+
+/** @param {unknown} w @returns {WeightEntry} */
+function normalizeWeightEntry(w) {
+  const o = /** @type {Record<string, unknown>} */ (w && typeof w === "object" ? w : {});
+  const id = String(o.id ?? uid());
+  const grams = Number(o.grams) || 0;
+  let date =
+    typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : null;
+  let recordedAt = typeof o.recordedAt === "string" ? o.recordedAt : null;
+  if (!recordedAt) {
+    if (date) {
+      const [y, m, d] = date.split("-").map(Number);
+      recordedAt = new Date(y, m - 1, d, 12, 0, 0, 0).toISOString();
+    } else {
+      recordedAt = new Date().toISOString();
+      date = localDateKeyFromIso(recordedAt);
+    }
+  }
+  if (!date) date = localDateKeyFromIso(recordedAt);
+  return { id, date, grams, recordedAt };
+}
+
 function loadStore() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -81,13 +160,7 @@ function loadStore() {
           typeof k.photo === "string" && k.photo.startsWith("data:image/")
             ? k.photo
             : null,
-        weights: Array.isArray(k.weights)
-          ? k.weights.map((w) => ({
-              id: String(w.id),
-              date: String(w.date),
-              grams: Number(w.grams) || 0,
-            }))
-          : [],
+        weights: Array.isArray(k.weights) ? k.weights.map(normalizeWeightEntry) : [],
       })),
     };
   } catch {
@@ -107,8 +180,9 @@ function uid() {
 /** @param {WeightEntry[]} weights */
 function sortedWeights(weights) {
   return [...weights].sort((a, b) => {
-    const d = a.date.localeCompare(b.date);
-    if (d !== 0) return d;
+    const ta = new Date(a.recordedAt).getTime();
+    const tb = new Date(b.recordedAt).getTime();
+    if (ta !== tb) return ta - tb;
     return a.id.localeCompare(b.id);
   });
 }
@@ -151,7 +225,6 @@ function render(store) {
     const form = node.querySelector(".add-weight-form");
     const weightsUl = node.querySelector(".weights");
     const weightsWrap = node.querySelector(".weights-wrap");
-    const dateInput = node.querySelector(".weight-date");
     const photoFrame = node.querySelector(".kitten-photo-frame");
     const photoImg = node.querySelector(".kitten-photo");
     const photoInput = node.querySelector(".input-photo");
@@ -176,42 +249,28 @@ function render(store) {
       removePhotoBtn.hidden = true;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
-    dateInput.value = today;
-
     const ordered = sortedWeights(kitten.weights);
     if (ordered.length > 0) weightsWrap.classList.add("has-rows");
 
     ordered.forEach((w, index) => {
-      const prev = index > 0 ? ordered[index - 1].grams : null;
-      const delta = prev === null ? null : w.grams - prev;
+      const prevGrams = index > 0 ? ordered[index - 1].grams : null;
+      const deltaSeq = prevGrams === null ? null : w.grams - prevGrams;
+
+      const priorDay = previousCalendarDayKey(w.date);
+      const priorDayGrams = lastGramsOnCalendarDay(kitten.weights, priorDay);
+      const deltaDay = priorDayGrams === null ? null : w.grams - priorDayGrams;
 
       const row = weightRowTemplate.content.cloneNode(true);
-      const li = row.querySelector(".weight-row");
-      const dateSpan = row.querySelector(".weight-row__date");
+      const whenSpan = row.querySelector(".weight-row__when");
       const valueSpan = row.querySelector(".weight-row__value");
       const deltaSpan = row.querySelector(".weight-row__delta");
+      const deltaDaySpan = row.querySelector(".weight-row__delta-day");
       const removeBtn = row.querySelector(".btn-remove-weight");
 
-      const formattedDate = new Date(w.date + "T12:00:00").toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
-      dateSpan.textContent = formattedDate;
+      whenSpan.textContent = formatRecorded(w.recordedAt);
       valueSpan.textContent = `${w.grams} g`;
-
-      deltaSpan.textContent = formatDelta(delta);
-      deltaSpan.classList.remove("weight-row__delta--up", "weight-row__delta--down", "weight-row__delta--none");
-      if (delta === null) {
-        deltaSpan.classList.add("weight-row__delta--none");
-      } else if (delta > 0) {
-        deltaSpan.classList.add("weight-row__delta--up");
-      } else if (delta < 0) {
-        deltaSpan.classList.add("weight-row__delta--down");
-      } else {
-        deltaSpan.classList.add("weight-row__delta--none");
-      }
+      applyDeltaStyle(deltaSpan, deltaSeq);
+      applyDeltaStyle(deltaDaySpan, deltaDay);
 
       removeBtn.dataset.kittenId = kitten.id;
       removeBtn.dataset.weightId = w.id;
@@ -243,15 +302,18 @@ function bindCardEvents(store) {
       const kitten = store.kittens.find((k) => k.id === kittenId);
       if (!kitten) return;
 
-      const dateInput = form.querySelector(".weight-date");
       const valueInput = form.querySelector(".weight-value");
       const grams = Math.round(Number(valueInput.value));
       if (!Number.isFinite(grams) || grams < 0) return;
 
+      const recordedAt = new Date().toISOString();
+      const date = localDateKeyFromIso(recordedAt);
+
       kitten.weights.push({
         id: uid(),
-        date: dateInput.value,
+        date,
         grams,
+        recordedAt,
       });
       valueInput.value = "";
       saveStore(store);
