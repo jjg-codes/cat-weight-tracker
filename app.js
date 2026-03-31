@@ -1,8 +1,71 @@
 const STORAGE_KEY = "kittenWeightTracker:v1";
+const MAX_PHOTO_FILE_BYTES = 12 * 1024 * 1024;
+const MAX_PHOTO_EDGE_PX = 640;
 
 /** @typedef {{ id: string, date: string, grams: number }} WeightEntry */
-/** @typedef {{ id: string, name: string, weights: WeightEntry[] }} Kitten */
+/** @typedef {{ id: string, name: string, weights: WeightEntry[], photo: string | null }} Kitten */
 /** @typedef {{ kittens: Kitten[] }} Store */
+
+/**
+ * @param {File} file
+ * @returns {Promise<string>}
+ */
+function fileToStoredPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Not an image"));
+      return;
+    }
+    if (file.size > MAX_PHOTO_FILE_BYTES) {
+      reject(new Error("File too large"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== "string") {
+        reject(new Error("Read failed"));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        if (w < 1 || h < 1) {
+          reject(new Error("Invalid image"));
+          return;
+        }
+        if (w > MAX_PHOTO_EDGE_PX || h > MAX_PHOTO_EDGE_PX) {
+          if (w >= h) {
+            h = Math.round((h * MAX_PHOTO_EDGE_PX) / w);
+            w = MAX_PHOTO_EDGE_PX;
+          } else {
+            w = Math.round((w * MAX_PHOTO_EDGE_PX) / h);
+            h = MAX_PHOTO_EDGE_PX;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          resolve(canvas.toDataURL("image/jpeg", 0.88));
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => reject(new Error("Load failed"));
+      img.src = dataUrl;
+    };
+    reader.onerror = () => reject(new Error("Read failed"));
+    reader.readAsDataURL(file);
+  });
+}
 
 function loadStore() {
   try {
@@ -14,6 +77,10 @@ function loadStore() {
       kittens: data.kittens.map((k) => ({
         id: String(k.id),
         name: String(k.name || "Unnamed"),
+        photo:
+          typeof k.photo === "string" && k.photo.startsWith("data:image/")
+            ? k.photo
+            : null,
         weights: Array.isArray(k.weights)
           ? k.weights.map((w) => ({
               id: String(w.id),
@@ -85,11 +152,29 @@ function render(store) {
     const weightsUl = node.querySelector(".weights");
     const weightsWrap = node.querySelector(".weights-wrap");
     const dateInput = node.querySelector(".weight-date");
+    const photoFrame = node.querySelector(".kitten-photo-frame");
+    const photoImg = node.querySelector(".kitten-photo");
+    const photoInput = node.querySelector(".input-photo");
+    const removePhotoBtn = node.querySelector(".btn-remove-photo");
 
     card.dataset.kittenId = kitten.id;
     title.textContent = kitten.name;
     removeKittenBtn.dataset.kittenId = kitten.id;
     form.dataset.kittenId = kitten.id;
+    photoInput.dataset.kittenId = kitten.id;
+    removePhotoBtn.dataset.kittenId = kitten.id;
+
+    if (kitten.photo) {
+      photoFrame.classList.add("has-photo");
+      photoImg.src = kitten.photo;
+      photoImg.alt = `Photo of ${kitten.name}`;
+      removePhotoBtn.hidden = false;
+    } else {
+      photoFrame.classList.remove("has-photo");
+      photoImg.removeAttribute("src");
+      photoImg.alt = "";
+      removePhotoBtn.hidden = true;
+    }
 
     const today = new Date().toISOString().slice(0, 10);
     dateInput.value = today;
@@ -185,21 +270,63 @@ function bindCardEvents(store) {
       render(store);
     };
   });
+
+  kittenListEl.querySelectorAll(".input-photo").forEach((input) => {
+    input.onchange = async () => {
+      const kittenId = input.dataset.kittenId;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file || !kittenId) return;
+      const kitten = store.kittens.find((k) => k.id === kittenId);
+      if (!kitten) return;
+      try {
+        kitten.photo = await fileToStoredPhoto(file);
+        saveStore(store);
+        render(store);
+      } catch {
+        /* invalid or oversized image */
+      }
+    };
+  });
+
+  kittenListEl.querySelectorAll(".btn-remove-photo").forEach((btn) => {
+    btn.onclick = () => {
+      const kittenId = btn.dataset.kittenId;
+      const kitten = store.kittens.find((k) => k.id === kittenId);
+      if (!kitten) return;
+      kitten.photo = null;
+      saveStore(store);
+      render(store);
+    };
+  });
 }
 
-addKittenForm.addEventListener("submit", (e) => {
+addKittenForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const nameInput = document.getElementById("kitten-name");
+  const photoInput = document.getElementById("kitten-photo");
   const name = nameInput.value.trim();
   if (!name) return;
+
+  let photo = null;
+  const file = photoInput.files?.[0];
+  if (file) {
+    try {
+      photo = await fileToStoredPhoto(file);
+    } catch {
+      photo = null;
+    }
+  }
 
   const store = loadStore();
   store.kittens.push({
     id: uid(),
     name,
+    photo,
     weights: [],
   });
   nameInput.value = "";
+  photoInput.value = "";
   saveStore(store);
   render(store);
 });

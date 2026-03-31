@@ -24,16 +24,25 @@
 
       <section class="panel add-kitten">
         <h2>Add a kitten</h2>
-        <form id="add-kitten-form" class="row">
-          <input
-            type="text"
-            id="kitten-name"
-            name="name"
-            placeholder="Name"
-            required
-            autocomplete="off"
-          />
-          <button type="submit">Add kitten</button>
+        <form id="add-kitten-form" class="add-kitten-form">
+          <div class="row">
+            <label class="field grow">
+              <span class="field__label">Name</span>
+              <input
+                type="text"
+                id="kitten-name"
+                name="name"
+                placeholder="Name"
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label class="field field--file">
+              <span class="field__label">Photo (optional)</span>
+              <input type="file" id="kitten-photo" name="photo" accept="image/*" />
+            </label>
+            <button type="submit">Add kitten</button>
+          </div>
         </form>
       </section>
 
@@ -41,12 +50,25 @@
 
       <template id="kitten-card-template">
         <article class="kitten-card" data-kitten-id="">
-          <header class="kitten-card__head">
-            <h2 class="kitten-card__title"></h2>
-            <button type="button" class="btn danger btn-remove-kitten" title="Remove kitten">
-              Remove kitten
-            </button>
-          </header>
+          <div class="kitten-card__hero">
+            <div class="kitten-card__photo-col">
+              <div class="kitten-photo-frame">
+                <img class="kitten-photo" alt="" />
+                <span class="kitten-photo-placeholder">No photo</span>
+              </div>
+              <label class="photo-pick">
+                <input type="file" class="input-photo" accept="image/*" hidden />
+                <span class="photo-pick__text">Add / change photo</span>
+              </label>
+              <button type="button" class="btn-text btn-remove-photo" hidden>Remove photo</button>
+            </div>
+            <header class="kitten-card__head">
+              <h2 class="kitten-card__title"></h2>
+              <button type="button" class="btn danger btn-remove-kitten" title="Remove kitten">
+                Remove kitten
+              </button>
+            </header>
+          </div>
 
           <form class="add-weight-form row" data-kitten-id="">
             <label class="field">
